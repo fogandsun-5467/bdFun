@@ -1,0 +1,27 @@
+name: 网络诊断
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: 探测插件仓库可达性
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: curl 各仓库的 kotlin-dsl marker
+        run: |
+          P="org/gradle/kotlin/kotlin-dsl/org.gradle.kotlin.kotlin-dsl.gradle.plugin/6.7.3/org.gradle.kotlin.kotlin-dsl.gradle.plugin-6.7.3.pom"
+          for base in \
+            https://plugins.gradle.org/m2 \
+            https://repo1.maven.org/maven2 \
+            https://maven-central.storage-download.googleapis.com/maven2 \
+            https://dl.google.com/dl/android/maven2 ; do
+            code=$(curl -sS -o /dev/null -m 25 -w "%{http_code} %{time_total}s" "$base/$P" 2>&1 || echo "curl失败")
+            echo "$code  <-  $base"
+          done
+          echo "--- 反向验证：故意取一个不存在的版本 ---"
+          curl -sS -o /dev/null -m 25 -w "%{http_code}\n" "https://plugins.gradle.org/m2/org/gradle/kotlin/kotlin-dsl/org.gradle.kotlin.kotlin-dsl.gradle.plugin/0.0.0-does-not-exist/x.pom"
