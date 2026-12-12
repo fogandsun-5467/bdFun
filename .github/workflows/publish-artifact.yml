@@ -1,0 +1,62 @@
+name: 发布已有构建产物
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: '要发布的 artifact ID'
+        required: true
+        type: string
+      tag:
+        description: 'Release 标签，例如 debug-2026.12.12'
+        required: true
+        type: string
+      asset_name:
+        description: '下载后的文件名（含 .apk）'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    name: 把 artifact 挂到 Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: 下载 artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          AID: ${{ inputs.artifact_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          curl -sSL -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GH_REPO/actions/artifacts/$AID/zip" -o /tmp/art.bin
+          ls -lh /tmp/art.bin
+          if unzip -t /tmp/art.bin >/dev/null 2>&1; then
+            echo "artifact 是 zip 容器，解包"
+            unzip -o /tmp/art.bin -d out
+          else
+            echo "artifact 是裸文件，直接改名"
+            cp /tmp/art.bin "out/${{ inputs.asset_name }}"
+          fi
+          ls -lh out
+      - name: 计算校验值并创建 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd out
+          sha256sum -- *.apk | tee SHA256SUMS.txt
+          gh release create "$TAG" ./*.apk SHA256SUMS.txt \
+            --target "$SHA" \
+            --title "bdFun 调试版 $TAG" \
+            --notes "由 fork 的「Android 手动构建」工作流产出的 debug 版 APK（未签名发布，仅供自用测试）。源码基线：$SHA。安装前请先卸载官方版或签名不同的版本。"
