@@ -38,11 +38,14 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             "$GITHUB_API_URL/repos/$GH_REPO/actions/artifacts/$AID/zip" -o /tmp/art.bin
           ls -lh /tmp/art.bin
-          if unzip -t /tmp/art.bin >/dev/null 2>&1; then
-            echo "artifact 是 zip 容器，解包"
+          # APK 本身也是 zip，不能用 unzip -t 判断；改看归档里是否存在 .apk 条目。
+          LIST=$(unzip -Z1 /tmp/art.bin 2>/dev/null || true)
+          if printf '%s\n' "$LIST" | grep -qiE '\.apk$'; then
+            echo "artifact 是 upload-artifact 的容器，解包"
             unzip -o /tmp/art.bin -d out
+            find out -name '*.apk' -exec ls -lh {} +
           else
-            echo "artifact 是裸文件，直接改名"
+            echo "artifact 是裸 APK（archive: false），直接使用"
             cp /tmp/art.bin "out/${{ inputs.asset_name }}"
           fi
           ls -lh out
